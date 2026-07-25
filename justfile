@@ -109,6 +109,14 @@ ws:
     @npx -y wscat -c ws://localhost:8081/v1/logs/stream
 
 [group('k8s')]
+k8s-setup: k8s-cluster-create k8s-import k8s-import-demo k8s-import-partition-manager k8s-apply
+    @echo "--- All applied. Run 'just k8s-status' to check pods ---"
+
+[group('k8s')]
+k8s-cluster-create:
+    @k3d cluster create log-pipeline-cluster
+
+[group('k8s')]
 k8s-build:
     @docker build -t log-pipeline-ingest:local --build-arg SERVICE_PATH=./cmd/ingest .
     @docker build -t log-pipeline-consumer:local --build-arg SERVICE_PATH=./cmd/consumer .
@@ -126,6 +134,15 @@ k8s-build-demo:
     @docker build -t log-pipeline-inventory-service:local --build-arg SERVICE_PATH=./demo/inventory-service .
 
 [group('k8s')]
+k8s-build-partition-manager:
+    @docker build -t log-pipeline-partition-manager:local --build-arg SERVICE_PATH=./cmd/partition-manager .
+
+[group('k8s')]
+k8s-import-partition-manager: k8s-build-partition-manager
+    @k3d image import log-pipeline-partition-manager:local -c log-pipeline-cluster
+
+alias k8s-demo := k8s-import-demo
+[group('k8s')]
 k8s-import-demo: k8s-build-demo
     @k3d image import log-pipeline-api-gateway:local log-pipeline-order-service:local log-pipeline-payment-service:local log-pipeline-inventory-service:local -c log-pipeline-cluster
 
@@ -140,6 +157,7 @@ k8s-apply:
     @kubectl apply -f k8s/consumer-deployment.yaml
     @kubectl apply -f k8s/query-deployment.yaml
     @kubectl apply -f k8s/demo-services-deployment.yaml
+    @kubectl apply -f k8s/partition-manager-cronjob.yaml
 
 [group('k8s')]
 k8s-status:
@@ -155,6 +173,13 @@ k8s-test:
     @kubectl exec -n log-pipeline postgres-0 -- psql -U logpipeline -d logpipeline -c "SELECT * FROM entries WHERE service='k8s-test';"
     @echo "--- Query API ---"
     @kubectl exec -n log-pipeline deploy/query -- wget -qO- "http://query:8081/v1/logs?service=k8s-test"
+
+[group('k8s')]
+k8s-test-partition:
+    @kubectl create job --from=cronjob/partition-manager manual-test-$(date +%s) -n log-pipeline
+    @sleep 3
+    @kubectl get jobs -n log-pipeline
+    @echo "--- Run: kubectl logs -n log-pipeline job/<job-name> to see output ---"
 
 # NOTE: wget --post-data='' requires empty data because the /checkout route doesn't require a body
 # If wget reports an error due to a missing -O during POST, change it to wget -qO- --post-data=''
