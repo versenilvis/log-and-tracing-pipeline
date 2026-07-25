@@ -18,6 +18,7 @@ type AppConfig struct {
 	Redis           RedisConfig     `json:"redis_config"`
 	Postgres        PostgresConfig  `json:"postgres_config"`
 	LogSamplingRate int             `json:"log_sampling_rate"`
+	Partition       PartitionConfig `json:"partition_config"`
 }
 
 type ConsumerConfig struct {
@@ -40,6 +41,11 @@ type QueryConfig struct {
 	DefaultPageSize       int32 `json:"default_page_size"`
 	MaxPageSize           int32 `json:"max_page_size"`
 	ListenerFallbackLimit int32 `json:"listener_fallback_limit"`
+}
+
+type PartitionConfig struct {
+	DaysAhead     int `json:"days_ahead"`
+	RetentionDays int `json:"retention_days"`
 }
 
 type DemoServiceURLs struct {
@@ -112,6 +118,10 @@ func LoadConfig() *AppConfig {
 			DSN: dsn,
 		},
 		LogSamplingRate: utils.GetEnvAsInt("LOG_SAMPLING_RATE", 10),
+		Partition: PartitionConfig{
+			DaysAhead:     utils.GetEnvAsInt("PARTITION_DAYS_AHEAD", 3),
+			RetentionDays: utils.GetEnvAsInt("PARTITION_RETENTION_DAYS", 7),
+		},
 	}
 	return cfg
 }
