@@ -53,7 +53,7 @@ func main() {
 
 	// drop partitions older than retention days
 	cutoff := now.AddDate(0, 0, -cfg.Partition.RetentionDays)
-	if err := dropPartition(ctx, pool, cutoff); err != nil {
+	if err := dropOldPartitions(ctx, pool, cutoff); err != nil {
 		logger.Log.Error("failed to drop old partition", zap.String("day", cutoff.Format("20060102")), zap.Error(err))
 	}
 
@@ -82,19 +82,39 @@ func createPartition(ctx context.Context, pool *pgxpool.Pool, day time.Time) err
 	return nil
 }
 
-func dropPartition(ctx context.Context, pool *pgxpool.Pool, day time.Time) error {
-	name := partitionName(day)
-
-	// re-parse name to confirm valid date format before dropping
-	if _, err := time.Parse("20060102", name[len("entries_"):]); err != nil {
-		return fmt.Errorf("refusing to drop table with invalid date suffix: %s", name)
-	}
-
-	sql := fmt.Sprintf(`DROP TABLE IF EXISTS %s`, name)
-	_, err := pool.Exec(ctx, sql)
+func dropOldPartitions(ctx context.Context, pool *pgxpool.Pool, cutoff time.Time) error {
+	rows, err := pool.Query(ctx, `
+		SELECT tablename FROM pg_tables
+		WHERE schemaname = 'public' AND tablename LIKE 'entries_2%'
+	`)
 	if err != nil {
 		return err
 	}
-	logger.Log.Info("dropped old partition (if existed)", zap.String("table", name))
+	defer rows.Close()
+
+	var toDrop []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			continue
+		}
+		dateStr := name[len("entries_"):]
+		day, err := time.Parse("20060102", dateStr)
+		if err != nil {
+			continue
+		}
+		if day.Before(cutoff) {
+			toDrop = append(toDrop, name)
+		}
+	}
+
+	for _, name := range toDrop {
+		sql := fmt.Sprintf(`DROP TABLE IF EXISTS %s`, name)
+		if _, err := pool.Exec(ctx, sql); err != nil {
+			logger.Log.Error("failed to drop partition", zap.String("table", name), zap.Error(err))
+			continue
+		}
+		logger.Log.Info("dropped old partition", zap.String("table", name))
+	}
 	return nil
 }
