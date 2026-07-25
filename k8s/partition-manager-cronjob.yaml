@@ -1,0 +1,24 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+    name: partition-manager
+    namespace: log-pipeline
+spec:
+    schedule: "0 23 * * *"
+    successfulJobsHistoryLimit: 5
+    failedJobsHistoryLimit: 5
+    jobTemplate:
+        spec:
+            backoffLimit: 2
+            template:
+                spec:
+                    restartPolicy: OnFailure
+                    containers:
+                        - name: partition-manager
+                          image: log-pipeline-partition-manager:local
+                          imagePullPolicy: Never
+                          envFrom:
+                              - configMapRef:
+                                    name: log-pipeline-config
+                              - secretRef:
+                                    name: log-pipeline-secret
