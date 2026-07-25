@@ -119,6 +119,17 @@ k8s-import: k8s-build
     @k3d image import log-pipeline-ingest:local log-pipeline-consumer:local log-pipeline-query:local -c log-pipeline-cluster
 
 [group('k8s')]
+k8s-build-demo:
+    @docker build -t log-pipeline-api-gateway:local --build-arg SERVICE_PATH=./demo/api-gateway .
+    @docker build -t log-pipeline-order-service:local --build-arg SERVICE_PATH=./demo/order-service .
+    @docker build -t log-pipeline-payment-service:local --build-arg SERVICE_PATH=./demo/payment-service .
+    @docker build -t log-pipeline-inventory-service:local --build-arg SERVICE_PATH=./demo/inventory-service .
+
+[group('k8s')]
+k8s-import-demo: k8s-build-demo
+    @k3d image import log-pipeline-api-gateway:local log-pipeline-order-service:local log-pipeline-payment-service:local log-pipeline-inventory-service:local -c log-pipeline-cluster
+
+[group('k8s')]
 k8s-apply:
     @kubectl apply -f k8s/namespace.yaml
     @kubectl apply -f k8s/configmap.yaml
@@ -128,6 +139,7 @@ k8s-apply:
     @kubectl apply -f k8s/ingest-deployment.yaml
     @kubectl apply -f k8s/consumer-deployment.yaml
     @kubectl apply -f k8s/query-deployment.yaml
+    @kubectl apply -f k8s/demo-services-deployment.yaml
 
 [group('k8s')]
 k8s-status:
@@ -143,6 +155,16 @@ k8s-test:
     @kubectl exec -n log-pipeline postgres-0 -- psql -U logpipeline -d logpipeline -c "SELECT * FROM entries WHERE service='k8s-test';"
     @echo "--- Query API ---"
     @kubectl exec -n log-pipeline deploy/query -- wget -qO- "http://query:8081/v1/logs?service=k8s-test"
+
+# NOTE: wget --post-data='' requires empty data because the /checkout route doesn't require a body
+# If wget reports an error due to a missing -O during POST, change it to wget -qO- --post-data=''
+# or try wget --method=POST -qO- depending on your Alpine wget version
+[group('k8s')]
+k8s-test-checkout:
+    @kubectl exec -n log-pipeline deploy/query -- wget -qO- --post-data='' http://api-gateway:9000/checkout
+    @sleep 2
+    @echo "--- Spans in Postgres ---"
+    @kubectl exec -n log-pipeline postgres-0 -- psql -U logpipeline -d logpipeline -c "SELECT trace_id, service, span_name, status, duration_ms, parent_span_id FROM entries WHERE type='span' ORDER BY created_at DESC LIMIT 10"
 
 [group('k8s')]
 k8s-clean:
