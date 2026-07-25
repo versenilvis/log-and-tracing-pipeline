@@ -1,0 +1,24 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+    name: consumer
+    namespace: log-pipeline
+spec:
+    replicas: 2
+    selector:
+        matchLabels:
+            app: consumer
+    template:
+        metadata:
+            labels:
+                app: consumer
+        spec:
+            containers:
+                - name: consumer
+                  image: log-pipeline-consumer:local
+                  imagePullPolicy: Never
+                  envFrom:
+                      - configMapRef:
+                            name: log-pipeline-config
+                      - secretRef:
+                            name: log-pipeline-secret
