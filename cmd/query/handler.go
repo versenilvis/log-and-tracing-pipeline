@@ -88,3 +88,38 @@ func searchLogs(cfg *config.AppConfig, q *db.Queries) fiber.Handler {
 		return c.JSON(fiber.Map{"logs": logs})
 	}
 }
+
+func getStats(q *db.Queries) fiber.Handler {
+	return func(c fiber.Ctx) error {
+		summary, err := q.GetDailySummary(c.Context())
+		if err != nil {
+			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "query failed"})
+		}
+
+		timeline, err := q.GetLogCountByHour(c.Context())
+		if err != nil {
+			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "query failed"})
+		}
+
+		topErrors, err := q.GetTopErrorServices(c.Context())
+		if err != nil {
+			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "query failed"})
+		}
+
+		return c.JSON(fiber.Map{
+			"summary":    summary,
+			"timeline":   timeline,
+			"top_errors": topErrors,
+		})
+	}
+}
+
+func getServices(q *db.Queries) fiber.Handler {
+	return func(c fiber.Ctx) error {
+		services, err := q.GetDistinctServices(c.Context())
+		if err != nil {
+			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "query failed"})
+		}
+		return c.JSON(fiber.Map{"services": services})
+	}
+}
