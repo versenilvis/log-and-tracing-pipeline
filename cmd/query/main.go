@@ -10,6 +10,7 @@ import (
 
 	"github.com/gofiber/contrib/v3/websocket"
 	"github.com/gofiber/fiber/v3"
+	"github.com/gofiber/fiber/v3/middleware/static"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/joho/godotenv"
 	"go.uber.org/zap"
@@ -52,15 +53,21 @@ func main() {
 
 	app := fiber.New()
 	app.Get("/", func(c fiber.Ctx) error {
-		return c.SendString("query api ok")
+		return c.Redirect().To("/dashboard/")
 	})
 	app.Get("/v1/traces/:id", getTrace(queries))
 	app.Get("/v1/logs", searchLogs(cfg, queries))
+	app.Get("/v1/stats", getStats(queries))
+	app.Get("/v1/services", getServices(queries))
 	app.Get("/v1/logs/stream", websocket.New(func(c *websocket.Conn) {
 		client := &Client{hub: hub, conn: c, send: make(chan []byte, 16)}
 		hub.register <- client
 		go client.writePump()
 		client.readPump()
+	}))
+
+	app.Get("/dashboard*", static.New("./dashboard/dist", static.Config{
+		IndexNames: []string{"index.html"},
 	}))
 
 	go func() {
